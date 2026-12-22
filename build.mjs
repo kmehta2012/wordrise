@@ -8,7 +8,7 @@ for(const [w,pos,phon,def,a,b] of deck){
   assert(phon && def && ['n','adj','adv','v'].includes(pos) && a!==b,w)
   assert([a,b].every(sentence=>new RegExp('\\b'+w+'\\b','i').test(sentence)),w)
 }
-const js=['schedule.js','art.js','app.js'].map(get).join('\n')
+const js=['schedule.js','art.js','sync.js','app.js'].map(get).join('\n')
 const combined=`'use strict';
 const deck=${JSON.stringify(deck)},icons=${get('icons.json')};
 ${js}`

@@ -260,3 +260,49 @@ nav button:hover,.counter:hover,.tools button:not(:disabled):hover,.line:not(:di
 @media(max-width:380px){.controls{gap:6px}.streak-label{display:none}.tools{gap:22px}.tools button+button:before{left:-11px}.date{font-size:.81rem}.group{padding:10px}.count{flex-direction:column-reverse}.count .soft{padding:5px}.grade span{font-size:.86rem}}
 @media(max-height:690px) and (min-width:741px){.wrap{height:66px}main{margin-top:22px}.tracker{margin:12px 0 17px}.front,.finish{height:385px;min-height:0}.tools{margin-top:28px}.word{font-size:5rem}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+.meta .right,.cardpager,.detailnav,.already,.sync-summary{display:flex;align-items:center;gap:10px}
+.cardpager{border-radius:24px;background:#fffdf797;padding:1px;gap:0;flex-shrink:0}
+.step-card{width:38px;height:38px;border-radius:50%}
+.step-card:hover:not(:disabled){background:#fffdf7}
+.step-card:disabled{opacity:.3}
+.cardpager span{font-size:.82rem;font-weight:600;letter-spacing:-.3px;min-width:46px;text-align:center;font-variant-numeric:tabular-nums}
+.reverse{cursor:pointer}
+.reverse .cardpager,.detailnav .cardpager{background:#f4f1ea}
+.flip-back{margin-left:auto;padding:8px 11px;border-radius:12px;color:#59555d;font-size:.85rem;background:#f2f0eb;gap:5px}
+.detailnav{justify-content:space-between;border-bottom:1px solid var(--line);padding:0 0 16px;margin-bottom:15px}
+.already{justify-content:center;padding:0 0 10px;gap:20px}
+.finish-tools{flex-wrap:wrap;row-gap:2px}
+.sync-summary{justify-content:space-between;text-align:left;width:100%;padding:13px 15px;background:#f1efe9;border-radius:13px;font-size:.96rem;margin-bottom:20px}
+.sync-summary div{flex:1}
+.sync-summary small{display:block;font-weight:500;color:var(--sub);margin-top:4px}
+.sync-trigger{position:relative}
+.sync-trigger.connected{color:#267559}
+.sync-trigger.pending:after,.sync-trigger.problem:after{content:'';position:absolute;right:3px;top:4px;border:2px solid var(--bg);background:#f0a32f;width:7px;height:7px;border-radius:50%}
+.sync-trigger.problem:after{background:#d9523c}
+.synccopy{line-height:1.6;margin-bottom:13px}
+.sync-info{background:#f4f1ea;border-radius:12px;padding:13px 16px;font-size:.92rem;overflow-wrap:anywhere}
+.sync-info.error{background:#fff0e0;color:#89341b}
+.sync-title{font-size:1.07rem;margin-bottom:6px;display:block}
+.sync-actions{display:flex;align-items:center;gap:9px;margin-top:16px}
+.sync-actions button{flex:1}
+.sync-actions button:disabled,#sync-connect:disabled{opacity:.55}
+@media(max-width:950px){.controls{gap:9px}.controls .icon{margin:0}.streak-label{display:none}}
+@media(max-width:740px){
+  .wrap{width:94%}.controls{gap:6px}.controls i{display:none}
+  .meta{gap:7px;padding:14px}.meta .right{gap:6px}.cardpager span{font-size:.78rem;min-width:41px}
+  .step-card{width:35px;height:36px}.phase{padding:4px 7px}.group-tag{gap:5px;font-size:.82rem}
+  .answerword .flip-back{margin:5px 0 0 auto}
+  .answerword:has(.flip-back) .pron{order:3;width:100%;justify-content:flex-start}
+  .finish-tools{column-gap:18px}.finish-tools button+button:before{display:none}
+}
+@media(max-width:400px){
+  .meta .mark{width:32px;height:34px}.meta .phase{font-size:.73rem}.meta .group-tag svg{display:none}
+  .brand{font-size:1.25rem}.controls{gap:3px}.meta{padding-inline:12px}
+}
+@media(max-width:354px){
+  .meta .phase{display:none}.group-tag{white-space:nowrap}
+  .detailnav .soft{font-size:.79rem;padding:9px}
+  .meta .step-card{width:31px}.meta .cardpager span{min-width:37px}
+}
+

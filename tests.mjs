@@ -135,3 +135,113 @@ run(`{
   if(state.cards[correct].level!==0)throw Error('Missed quiz answer promoted')
 }`)
 console.log('Passed: repeated misses, last retry undo, daily sentence miss rescheduling.')
+
+// Navigation never mutates the queue and allows looking at earlier cards.
+run('current=dateKey();state=blank();indexDeck();todaySession();practice=quiz=null;page="today";modal.close();resetFace();render()')
+const keypress=(key,input=false)=>listen.keydown({key,target:{closest:()=>input},preventDefault(){}})
+const snapshot=run('JSON.stringify(state)')
+keypress(' ');assert.match(page(),/Flip back/)
+keypress(' ');assert.match(page(),/Reveal meaning/)
+keypress('ArrowRight');assert.match(page(),/>abate</)
+keypress('ArrowRight',true);assert.match(page(),/>abate</)
+keypress('ArrowLeft');assert.match(page(),/>ephemeral</)
+keypress('ArrowLeft');assert.match(page(),/>ephemeral</)
+assert.equal(run('JSON.stringify(state)'),snapshot)
+click('nextcard');click('reveal');click('grade:2')
+assert.equal(run('state.cards.abate.seen'),1)
+assert.equal(run('state.cards.ephemeral'),undefined)
+click('nextcard');click('reveal')
+assert.match(page(),/Resume review/)
+click('grade:0')
+assert.equal(run('state.cards.abate.grade'),2)
+click('undo')
+assert.match(page(),/To become less intense/)
+assert.equal(run('state.cards.abate'),undefined)
+assert.equal(run('state.session.queue[0]'),'ephemeral')
+click('bank');click('group:1');click('bankdetail:ephemeral')
+keypress('ArrowRight');assert.match(element('#modal').innerHTML,/To become less intense/)
+keypress(' ');assert.doesNotMatch(element('#modal').innerHTML,/To become less intense/)
+keypress('ArrowLeft');assert.match(element('#modal').innerHTML,/ephemeral/)
+click('close');click('practice')
+for(let i=0;i<28;i++)keypress('ArrowRight')
+assert.match(page(),/>candid</)
+assert.equal(run('active().queue.length'),25)
+click('today');click('settings')
+element('#goal').value='15';element('#palette').value='2';element('#recall').checked=true
+listen.submit({target:{id:'prefs'},preventDefault(){}})
+assert.equal(run('state.goal'),15);assert.equal(run('state.theme'),2)
+console.log('Passed: card flipping, keyboard and touch navigation, group boundaries, no accidental ratings, out-of-order undo and settings.')
+
+// Two isolated JS runtimes with separate local storage, communicating only
+// through an in-memory implementation of the documented Puter KV API.
+const cloudStorage=new Map()
+const kv={
+ async list(prefix,values){assert.equal(values,true);return [...cloudStorage].filter(([k])=>k.startsWith(prefix.slice(0,-1))).map(([key,value])=>({key,value:structuredClone(value)}))},
+ async get(keys){return keys.map(k=>structuredClone(cloudStorage.get(k)??null))},
+ async set(key,value,options){
+   if(Array.isArray(key)){assert.equal(value.disableSharing,true);for(const entry of key)cloudStorage.set(entry.key,structuredClone(entry.value))}
+   else{assert.equal(options.disableSharing,true);cloudStorage.set(key,structuredClone(value))}
+   return true
+ }
+}
+const device=(name,initial)=>{
+ const browser=new Map()
+ if(initial)browser.set('wordrise:study:v1',initial)
+ const store={getItem:k=>browser.get(k),setItem:(k,v)=>browser.set(k,v)}
+ const auth={getUser:async()=>({uuid:'user-a',username:'learner'}),signIn:async()=>{},isSignedIn:()=>true,signOut:async()=>{}}
+ const els=new Map()
+ const querySelector=k=>{if(k==='.scene')return null;if(!els.has(k))els.set(k,{...element(k),open:false,dataset:{}});return els.get(k)}
+ const ctx=vm.createContext({console,crypto,window:{puter:{kv,auth},addEventListener(){}},document:{...doc,querySelector,addEventListener(){}},location:{protocol:'https:'},navigator:{onLine:true},localStorage:store,setTimeout(){},clearTimeout(){},addEventListener(){},setInterval(){},scrollTo(){},scrollY:0})
+ vm.runInContext(code,ctx)
+ const ev=s=>vm.runInContext(s,ctx)
+ return {name,ev,browser,auth,connect:async()=>{await ev('connectAccount()');assert.equal(ev('syncStage'),'ok');ev('modal.close()')},
+  sync:async()=>{await ev('syncNow()');assert.equal(ev('syncStage'),'ok',name)},
+  edit:s=>ev(s+';persist()')}
+}
+const initial=run(`JSON.stringify((()=>{const d=blank();d.session=session(current,ids.slice(0,10));d.notes.ephemeral='like a bubble';review(d.session,d,2);return d})())`)
+const desk=device('desktop',initial)
+await desk.connect()
+const phone=device('phone')
+await phone.connect()
+assert.equal(phone.ev('state.notes.ephemeral'),'like a bubble')
+assert.equal(phone.ev('state.cards.ephemeral.seen'),1)
+assert.equal(phone.ev('state.session.queue[0]'),'abate')
+phone.edit("navigator.onLine=false;review(active(),state,0);state.notes.abate='wind';state.saved.push('laconic')")
+await phone.ev("syncNow()")
+assert.equal(phone.ev('syncStage'),'error')
+desk.edit("review(active(),state,1,'magnanimous');state.notes.laconic='few words';state.theme=3")
+await desk.sync()
+phone.ev('navigator.onLine=true')
+await phone.sync()
+await desk.sync()
+for(const d of [desk,phone]){
+ assert.equal(d.ev('Object.keys(state.cards).length'),3)
+ assert.equal(d.ev('state.notes.abate'),'wind')
+ assert.equal(d.ev('state.notes.laconic'),'few words')
+ assert.equal(d.ev('state.saved.includes("laconic")'),true)
+ assert.equal(d.ev('state.theme'),3)
+ assert.equal(d.ev('state.session.retry.includes("abate")'),true)
+ assert.equal(d.ev('state.session.queue.includes("abate")'),true)
+}
+phone.edit("delete state.notes.laconic;state.saved=[];state.extra.unshift(['sampleword','n','','an example','Here is a sampleword.','Look at this sampleword.']);indexDeck()")
+await phone.sync();await desk.sync()
+assert.equal(desk.ev('state.notes.laconic'),undefined)
+assert.equal(desk.ev('state.saved.length'),0)
+assert.equal(desk.ev("catalog.has('sampleword')"),true)
+desk.edit("for(let i=0;i<270;i++)state.notes[ids[i]]='📝'.repeat(1000)")
+await desk.sync();await phone.sync()
+assert.equal(phone.ev("state.notes.ephemeral.length"),2000)
+assert.equal(phone.ev("Object.keys(state.notes).length"),270)
+const third=device('new phone')
+await third.connect()
+assert.equal(third.ev("Object.keys(state.notes).length"),270)
+assert.equal(third.ev('state.session.queue.length'),8)
+assert.equal(third.ev('state.session.queue.filter(w=>w==="abate").length'),1)
+const runs=cloudStorage.size
+third.auth.getUser=async()=>({uuid:'user-b'})
+third.edit("state.notes.abate='never leak'")
+await third.ev('syncNow()')
+assert.equal(third.ev('syncStage'),'auth')
+assert.equal(cloudStorage.size,runs)
+assert.doesNotMatch(JSON.stringify([...cloudStorage]),/never leak/)
+console.log('Passed: mock device pairing, first sync with existing data, offline conflicts, retry queue, note deletion, bookmarks, custom words, large split snapshots, account mismatch.')

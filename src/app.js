@@ -16,8 +16,10 @@ try{let raw=localStorage.getItem(storageKey);if(raw)state=JSON.parse(raw);revisi
 function persist(){
   try{
     if(lostStorage)return
+    if(JSON.stringify(state)===revision)return
+    if(revision)saveLocalChanges(JSON.parse(revision),state)
     const raw=JSON.stringify(state)
-    if(raw!==revision){localStorage.setItem(storageKey,raw);revision=raw}
+    localStorage.setItem(storageKey,raw);revision=raw
   }catch{noStorage()}
 }
 function indexDeck(){
@@ -34,9 +36,31 @@ function todaySession(){
   return state.session
 }
 const active=()=>practice||todaySession()
+// Browsing is independent of the scheduler. Only grading consumes a pending card.
+let cursor=null,detailList=[],detailWord=null,detailFace=true
+const shown=s=>cursor&&s.words.includes(cursor)?cursor:s.queue[0]
+const canRate=(s,w)=>s.queue.includes(w)&&(!Object.hasOwn(s.marks,w)||w===s.queue[0])
+function resetFace(){cursor=null;flipped=false;hint=false}
+function browse(w){
+  if(!active().words.includes(w))return
+  cursor=w;flipped=hint=false
+  if(modal.open)modal.close()
+  renderStudy()
+  if(scrollY>130)scrollTo(0,0)
+}
+function turn(step){
+  const s=active(),i=s.words.indexOf(shown(s))
+  if(i<0){if(s.words.length)browse(step<0?s.words.at(-1):s.words[0]);return}
+  if(s.words[i+step])browse(s.words[i+step])
+}
+function pager(list,w,mode=''){
+  const j=list.indexOf(w)
+  const control=(back,off)=>btn(mode+(back?'prev':'nextcard'),icon(back?'ChevronLeft':'ChevronRight',19),'step-card',`aria-label="${back?'Previous':'Next'} card" title="${back?'Previous':'Next'} card" ${off?'disabled':''}`)
+  return `<div class="cardpager">${control(true,j<1)}<span aria-live="polite">${j+1} / ${list.length}</span>${control(false,j>=list.length-1)}</div>`
+}
 function checkDate(){
   if(current===dateKey())return false
-  current=dateKey();practice=null;flipped=false;hint=false;quiz=null
+  current=dateKey();practice=null;resetFace();quiz=null
   modal.close();todaySession();render();notify('A fresh deck is ready for today.');return true
 }
 const navItems=[['today','Sun','Today'],['bank','BookOpen','Word bank'],['progress','ChartNoAxesColumn','Progress']]
@@ -45,12 +69,12 @@ function header(){
   $('#nav').innerHTML=`<div class="wrap">
     ${btn('today',logo+'Wordrise','brand','aria-label="Wordrise home"')}
     <nav>${navItems.map(([key,i,text])=>btn(key,icon(i)+text,key===page?'active':'',key===page?'aria-current="page"':'')).join('')}</nav>
-    <div class="controls">${btn('progress',`<span class="flame">${icon('Flame',22)}</span><b>${n}</b><span class="streak-label">day streak</span>`,'streak',`aria-label="${n} day streak"`)}<i></i>${ib('settings','Settings','Settings','',22)}</div></div>`
+    <div class="controls">${btn('progress',`<span class="flame">${icon('Flame',22)}</span><b>${n}</b><span class="streak-label">day streak</span>`,'streak',`aria-label="${n} day streak"`)}<i></i>${syncButton()}${ib('settings','Settings','Settings','',22)}</div></div>`
 }
 function go(to){
   if(modal.open)modal.close()
   page=to;quiz=null
-  if(to==='today'&&practice){practice=null;flipped=false;hint=false}
+  if(to==='today'){practice=null;resetFace()}
   if(to==='bank'){group=-1;query='';filter='all';bankLimit=40}
   render();scrollTo(0,0)
 }
@@ -88,7 +112,7 @@ function titleRow(s){
   const sub=practice?'Extra practice':format(current,{weekday:'long',month:'long',day:'numeric'})
   return `<div class="heading"><div><h1>${practice?esc(practice.name):'Today’s deck'}</h1><span class="date">${sub}</span></div>
     <div class="count">${practice?btn('today',icon('X',17)+' Exit','soft'):''}${btn('lineup',`<b>${reviewed}</b> / ${total} words ${icon('List',18)}`,'counter','title="View deck"')}</div></div>
-    <div class="tracker" role="img" aria-label="${reviewed} of ${total} reviewed">${s.words.map(w=>`<i class="${w===s.queue[0]?'now ':''}${Object.hasOwn(s.marks,w)?'g'+s.marks[w]:''}"></i>`).join('')}</div>`
+    <div class="tracker" role="img" aria-label="${reviewed} of ${total} reviewed">${s.words.map(w=>`<i class="${w===shown(s)?'now ':''}${Object.hasOwn(s.marks,w)?'g'+s.marks[w]:''}"></i>`).join('')}</div>`
 }
 function actionRow(s,w){
   return `<div class="tools">${btn('undo',icon('Undo2',18)+'Undo','',s.undo?'':'disabled')}
@@ -107,21 +131,21 @@ function grades(w,s){
   }).join('')}</div>`
 }
 function renderStudy(){
-  const s=active(),w=s.queue[0],i=catalog.get(w)
+  const s=active(),w=shown(s),i=catalog.get(w)
   if(!w){renderFinish(s);return}
-  const redo=Object.hasOwn(s.marks,w)
+  const redo=Object.hasOwn(s.marks,w),rated=!canRate(s,w)
   const pos=s.words.indexOf(w)
   const recall=!practice&&!redo&&state.recall!==false&&state.cards[w]?.seen%2===1
   const cue=recall?`<div class="cue"><span class="kicker">Name the ${part[i.pos]}</span><p>${esc(upper(i.meaning))}</p><span class="cue-length">${w.length} letters</span></div>`:''
-  const meta=`<div class="meta"><div class="group-tag">${icon('Layers',17)}${groupName(i.g)}</div><span class="phase">${redo?'Retry':practice?'Practice':state.cards[w]?'Review':'New'}</span><div class="right">${bookmark(w)}</div></div>`
+  const meta=`<div class="meta"><div class="group-tag">${icon('Layers',17)}${groupName(i.g)}</div><span class="phase">${rated?labels[s.marks[w]]:redo?'Retry':practice?'Practice':state.cards[w]?'Review':'New'}</span><div class="right">${pager(s.words,w)}${bookmark(w)}</div></div>`
   const pron=`<div class="pron"><em>${part[i.pos]}</em>${i.say?`<span>·</span>${esc(i.say)}`:''}${voice(w)}</div>`
   main.innerHTML=titleRow(s)+`<div class="stack">
     <article class="card ${flipped?'reverse':'front'}">
       <canvas class="scene" aria-hidden="true"></canvas>${meta}
       ${!flipped?`<div class="face">${cue||`<div class="wordblock"><h2 class="word">${esc(w)}</h2>${pron}</div>`}</div>
-      ${btn('reveal',(recall?'Reveal word':'Reveal meaning')+' <kbd>Space</kbd>','reveal')}`:`<div class="backcopy"><div class="answerword"><h2>${esc(w)}</h2>${pron}</div>
+      ${btn('reveal',(recall?'Reveal word':'Reveal meaning')+' <kbd>Space</kbd>','reveal')}`:`<div class="backcopy"><div class="answerword"><h2>${esc(w)}</h2>${pron}${btn('reveal',icon('RotateCcw',15)+'Flip back','flip-back')}</div>
       ${definition(i)}
-      ${state.notes[w]?btn('notes:'+w,icon('NotebookPen',17)+esc(state.notes[w]),'inline-note'):''}</div>${grades(w,s)}`}
+      ${state.notes[w]?btn('notes:'+w,icon('NotebookPen',17)+esc(state.notes[w]),'inline-note'):''}</div>${rated?`<div class="already"><span class="badge g${s.marks[w]}">${labels[s.marks[w]]}</span>${btn('resume',s.queue.length?'Resume review':'View results','primary')}</div>`:grades(w,s)}`}
     </article></div>
     ${actionRow(s,w)}
     ${hint&&!flipped?`<section class="hintbox"><b>${icon('Lightbulb',17)} In context</b><p>${recall?esc(i.a.replace(new RegExp('\\b'+w+'\\b','i'),w[0]+'__')):highlight(i.a,w)}</p></section>`:''}`
@@ -160,7 +184,7 @@ function renderFinish(s){
     <div class="recap">${labels.map((v,i)=>`<span class="badge g${i}">${results.filter(x=>x===i).length} ${v}</span>`).join('')}</div></div>
     ${results.length?btn('challenge',icon('Sparkles',18)+'Sentence challenge','reveal'):btn('bank','Browse words','reveal')}
   </section>
-  <div class="tools">${s.undo?btn('undo',icon('Undo2',18)+'Undo'):''}
+  <div class="tools finish-tools">${s.words.length?btn('browse:'+s.words[0],icon('Layers',17)+'Browse cards'):''}${s.undo?btn('undo',icon('Undo2',18)+'Undo'):''}
     ${practice?btn('today','Back to today'):more.length?btn('extend',icon('Plus',18)+'Study '+Math.min(more.length,5)+' more'):''}
     ${btn('lineup',icon('ListChecks',18)+'Review results')}</div>`
   displayArt(2,5)
@@ -174,17 +198,26 @@ function openModal(title,body,cl=''){
 function noteField(w){
   return `<label class="note-label" for="memory">${icon('NotebookPen',18)}Memory note</label><textarea id="memory" rows="4" maxlength="2200" data-word="${esc(w)}" placeholder="Write a memory trick or try using the word in your own sentence…">${esc(state.notes[w])}</textarea><div class="fine" id="saveState">${lostStorage?'Temporary note':'Saves automatically on this device'}</div>`
 }
+function showDetail(w,list){
+  detailList=list||[w]
+  if(!detailList.includes(w))detailList=[w]
+  detailWord=w;detailFace=true;wordModal(w)
+}
+function turnDetail(step){
+  const w=detailList[detailList.indexOf(detailWord)+step]
+  if(w)showDetail(w,detailList)
+}
 function wordModal(w,note=false){
   const i=catalog.get(w),c=state.cards[w]
-  openModal(note?'My note':groupName(i.g),`<div class="detail"><div class="answerword"><h2>${esc(w)}</h2>${voice(w)}${bookmark(w)}</div><div class="pron"><em>${part[i.pos]}</em> ${esc(i.say)}</div>${note?'':definition(i)}${noteField(w)}
-  ${note?btn('close','Done','primary full'):`<div class="row"><span class="fine">${c?('Next review · '+(c.due<=current?'Due now':format(c.due))):'New word'}</span>${!c&&!todaySession().words.includes(w)?btn('queue:'+w,icon('Plus',16)+'Add to today','soft'):''}</div>`}</div>`)
+  openModal(note?'My note':groupName(i.g),`<div class="detail">${note?'':`<div class="detailnav">${pager(detailList,w,'detail-')}${btn('detail-flip',detailFace?'Hide meaning':'Reveal meaning','soft')}</div>`}<div class="answerword"><h2>${esc(w)}</h2>${voice(w)}${bookmark(w)}</div><div class="pron"><em>${part[i.pos]}</em> ${esc(i.say)}</div>${note||!detailFace?'':definition(i)}${note||detailFace?noteField(w):''}
+  ${note?btn('close','Done','primary full'):`<div class="row"><span class="fine">${c?('Next review · '+(c.due<=current?'Due now':format(c.due))):'New word'}</span>${!c&&!todaySession().words.includes(w)?btn('queue:'+w,icon('Plus',16)+'Add to today','soft'):''}</div>`}</div>`,note?'note-editor':'word-detail')
   if(note)$('#memory').focus()
 }
 function lineup(){
   const s=active()
   openModal(practice?practice.name:'Today’s deck',`<p class="sub">${s.retry.length?`${s.retry.length} to retry. `:''}Colors show your first answer for each word.</p>${s.words.map((w,j)=>{
     const m=s.marks[w],done=Object.hasOwn(s.marks,w)
-    return btn(done?'detail:'+w:'',`<span class="index">${pad(j+1)}</span><strong>${esc(w)}</strong><span class="badge ${done?'g'+m:''}">${done?labels[m]:s.queue[0]===w?'Current':state.cards[w]?'Review':'New'}</span>`,'line',done?'':'disabled')
+    return btn('browse:'+w,`<span class="index">${pad(j+1)}</span><strong>${esc(w)}</strong><span class="badge ${done?'g'+m:''}">${done?labels[m]:shown(s)===w?'Current':state.cards[w]?'Review':'New'}</span>`,'line')
   }).join('')}`)
 }
 function bankWords(){
@@ -219,7 +252,7 @@ function renderResults(){
   ${words.length?btn('practice',icon('Layers',17)+'Practice '+Math.min(25,words.length),'soft dark'):''}</div>
   <div class="entries">${words.slice(0,bankLimit).map(w=>{
     const i=catalog.get(w),c=state.cards[w]
-    return `<div class="entry">${btn('detail:'+w,`<div><h3>${esc(w)} <em>${i.pos}.</em>${state.notes[w]?icon('NotebookPen',14):''}</h3><p>${esc(i.meaning)}</p></div><span class="badge g${c?.grade??''}">${!c?'New':c.gap>=30?'Mastered':labels[c.grade]}</span>`,'openword')}${bookmark(w)}</div>`
+    return `<div class="entry">${btn('bankdetail:'+w,`<div><h3>${esc(w)} <em>${i.pos}.</em>${state.notes[w]?icon('NotebookPen',14):''}</h3><p>${esc(i.meaning)}</p></div><span class="badge g${c?.grade??''}">${!c?'New':c.gap>=30?'Mastered':labels[c.grade]}</span>`,'openword')}${bookmark(w)}</div>`
   }).join('')||`<div class="empty"><b>No matching words</b><p>${filter==='mine'?'Add your first word above.':'Try another search or filter.'}</p>${btn('bank','See all groups','soft')}</div>`}</div>
   ${bankLimit<words.length?btn('more','Show more','soft more'):''}`
 }
@@ -278,13 +311,13 @@ function pick(w){
   renderQuiz()
 }
 function settings(){
-  openModal('Settings',`<form id="prefs">
+  openModal('Settings',`${btn('cloud',icon(account?.enabled?'CloudCheck':'Cloud',21)+`<div>Sync devices<small>${account?.enabled?esc(syncText||'Connected to Puter'):'Sign in to sync with Puter'}</small></div>`+icon('ChevronRight',18),'sync-summary')}<form id="prefs">
   <label for="goal">Daily words</label><div class="sub">Due reviews come first. Lowering the goal keeps your completed cards.</div>
   <div class="stepper">${ib('less','Minus','Decrease daily words')}<input type="number" id="goal" required min="1" max="50" value="${state.goal}">${ib('moreGoal','Plus','Increase daily words')}</div>
   <label for="palette">Card landscape</label><label class="select"><select id="palette">${['Rotate through all four','Apricot sunrise','Rose valley','Alpine lake','Lavender dusk'].map((t,i)=>`<option value="${i}" ${state.theme===i?'selected':''}>${t}</option>`).join('')}</select>${icon('ChevronDown',18)}</label>
   <label class="toggle"><input id="recall" type="checkbox" ${state.recall!==false?'checked':''}>Recall words from their definitions</label><p class="fine">On alternating reviews, try to say the word before revealing it.</p>
   <button class="primary full">Save settings</button></form>
-  <hr><b>Backups</b><p class="sub">Progress, custom cards and notes live in this browser. Export a copy before clearing site data or switching devices.</p>
+  <hr><b>Backups</b><p class="sub">Export your reviews, notes and custom cards to a file. Restore only a backup you trust.</p>
   <div class="row pair">${btn('backup',icon('Download',16)+'Export','soft')}${btn('restore',icon('Upload',16)+'Import','soft')}</div>
   <hr>${btn('statshelp',icon('CircleHelp')+'How reviews work','textbtn')}${btn('keys',icon('Keyboard')+'Shortcuts','textbtn')}`)
 }
@@ -344,6 +377,7 @@ function validBackup(d){
     const s=d.session
     check(dateOk(s.day)&&legal(s.words)&&legal(s.queue)&&legal(s.retry)&&marks(s.marks)&&s.queue.every(w=>s.words.includes(w)))
     check(Object.keys(s.marks).every(w=>s.words.includes(w)&&d.cards[w]))
+    check(s.retry.every(w=>s.queue.includes(w)&&s.marks[w]===0))
     s.undo=null
   }
   return d
@@ -352,18 +386,18 @@ $('#restore').onchange=async e=>{
   const f=e.target.files[0];e.target.value=''
   if(!f)return
   try{
-    if(f.size>5000000)throw Error()
-    restoreData=validBackup(JSON.parse(await f.text()))
-    openModal('Restore backup?',`<p>This backup has ${Object.keys(restoreData.cards).length} studied words and ${Object.keys(restoreData.notes).length} notes. Restoring it replaces the study data in this browser.</p>${btn('backup','Export current data first','soft full')}${btn('confirmRestore','Restore backup','primary full')}`)
+    if(f.size>10000000)throw Error()
+    restoreData=validBackup(JSON.parse(await f.text()));delete restoreData._v
+    openModal('Restore backup?',`<p>This backup has ${Object.keys(restoreData.cards).length} studied words and ${Object.keys(restoreData.notes).length} notes. Restoring it replaces the study data in this browser. ${account?.enabled?'These changes also sync to your linked devices.':''}</p>${btn('backup','Export current data first','soft full')}${btn('confirmRestore','Restore backup','primary full')}`)
   }catch{restoreData=null;notify('That file is not a valid Wordrise backup.')}
 }
 document.addEventListener('submit',event=>{
   event.preventDefault()
   if(event.target.id==='prefs'){
     const n=Number($('#goal').value)
-    if(n!==state.goal){setGoal(state,ids,n);flipped=hint=false}
+    if(n!==state.goal){setGoal(state,ids,n);resetFace()}
     state.recall=$('#recall').checked
-    state.theme=Numbe($('#palette').value);persist();modal.close();render();notify('Settings saved')
+    state.theme=Number($('#palette').value);persist();modal.close();render();notify('Settings saved')
   }else if(event.target.id==='newWord')saveWord()
 })
 document.addEventListener('input',e=>{
@@ -383,10 +417,14 @@ modal.addEventListener('click',e=>{
 })
 function processAction(action){
   if(!action||checkDate())return
-  const [a,x]=action.split(':'),s=active(),w=s.queue[0]
+  const [a,x]=action.split(':'),s=active(),w=shown(s)
   switch(a){
     case 'today':case 'bank':case 'progress':go(a);break
     case 'settings':settings();break
+    case 'cloud':startCloud();break
+    case 'connect':connectAccount();break
+    case 'syncnow':syncNow();break
+    case 'disconnect':disconnectCloud();break
     case 'close':modal.close();break
     case 'save':{
       if(saved(x))state.saved=state.saved.filter(v=>v!==x);else state.saved.push(x)
@@ -397,12 +435,20 @@ function processAction(action){
     }
     case 'say':speak(x);break
     case 'notes':wordModal(x,true);break
-    case 'detail':wordModal(x);break
+    case 'detail':showDetail(x);break
+    case 'bankdetail':showDetail(x,bankWords());break
+    case 'detail-prev':turnDetail(-1);break
+    case 'detail-nextcard':turnDetail(1);break
+    case 'detail-flip':detailFace=!detailFace;wordModal(detailWord);break
+    case 'prev':turn(-1);break
+    case 'nextcard':turn(1);break
+    case 'browse':browse(x);break
+    case 'resume':resetFace();renderStudy();break
     case 'hint':if(!flipped&&w){hint=!hint;renderStudy();if(hint) $('.hintbox').scrollIntoView({behavior:'smooth',block:'nearest'})}break
-    case 'reveal':if(!w||flipped)return;hint=false;flipped=true;renderStudy();break
-    case 'grade':if(!flipped||!w)return;review(s,practice?null:state,+x);flipped=hint=false;persist();render();if(scrollY>125)scrollTo(0,0);break
-    case 'undo':if(s.undo){undoReview(s,practice?null:state);flipped=true;hint=false;persist();render();notify('Last rating undone')}break
-    case 'extend':extend(s,state,ids,5);persist();render();break
+    case 'reveal':if(!w)return;hint=false;flipped=!flipped;renderStudy();break
+    case 'grade':if(!flipped||!w||!canRate(s,w))return;review(s,practice?null:state,+x,w);resetFace();persist();render();if(scrollY>125)scrollTo(0,0);break
+    case 'undo':if(s.undo){cursor=s.undo.w;undoReview(s,practice?null:state);flipped=true;hint=false;persist();render();notify('Last rating undone')}break
+    case 'extend':resetFace();extend(s,state,ids,5);persist();render();break
     case 'lineup':lineup();break
     case 'challenge':beginQuiz();break
     case 'pick':pick(x);break
@@ -415,7 +461,7 @@ function processAction(action){
       const list=bankWords()
       practice=session(current,list.length<=25?list:mixed(list).slice(0,25))
       practice.name=group>=0?groupName(group):'Word practice'
-      page='today';flipped=hint=false;render();scrollTo(0,0);break
+      page='today';resetFace();render();scrollTo(0,0);break
     }
     case 'add':addWord();break
     case 'queue':queueWord(x);break
@@ -424,7 +470,7 @@ function processAction(action){
     case 'backup':backup();break
     case 'restore':$('#restore').click();break
     case 'confirmRestore':if(restoreData){state=restoreData;restoreData=null;indexDeck();todaySession();persist();practice=null;flipped=hint=false;go('today');notify('Backup restored')}break
-    case 'keys':openModal('Keyboard shortcuts',[['Space','Reveal meaning'],['1 / 2 / 3','Again / Close / Got it'],['H','Show a hint'],['N','Memory note'],['B','Bookmark'],['P','Play pronunciation'],['Z','Undo last rating'],['Esc','Close window']].map(([k,v])=>`<div class="shortcut"><span>${v}</span><kbd>${k}</kbd></div>`).join(''));break
+    case 'keys':openModal('Keyboard shortcuts',[['← / →','Previous / next card'],['Space','Flip card either way'],['1 / 2 / 3','Again / Close / Got it'],['H','Show a hint'],['N','Memory note'],['B','Bookmark'],['P','Play pronunciation'],['Z','Undo last rating'],['Esc','Close window']].map(([k,v])=>`<div class="shortcut"><span>${v}</span><kbd>${k}</kbd></div>`).join(''));break
     case 'history':{
       const m=state.history[x]||{}
       openModal(format(x,{weekday:'long',day:'numeric',month:'long'}),Object.entries(m).map(([v,g])=>btn('detail:'+v,esc(v)+`<span class="badge g${g}">${labels[g]}</span>`,'line')).join('')||'<p>No reviews on this day.</p>');break
@@ -441,11 +487,21 @@ function processAction(action){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button')
   if(b){if(!b.disabled)processAction(b.dataset.do);return}
-  if(e.target.closest('.front')&&!modal.open)processAction('reveal')
+  if(e.target.closest('.front,.reverse')&&!modal.open&&!window.getSelection()?.toString())processAction('reveal')
 })
 document.addEventListener('keydown',e=>{
-  if(e.repeat||e.altKey||e.metaKey||e.ctrlKey||modal.open||page!=='today'||e.target.closest('input,textarea,select'))return
-  const key=e.key.toLowerCase(),w=active().queue[0]
+  if(e.repeat||e.altKey||e.metaKey||e.ctrlKey||e.isComposing||e.target.closest('input,textarea,select,[contenteditable]'))return
+  const key=e.key.toLowerCase(),w=shown(active())
+  const step=key==='arrowleft'?-1:key==='arrowright'?1:0
+  if(modal.open){
+    if(modal.className==='word-detail'){
+      if(step){e.preventDefault();turnDetail(step)}
+      else if(key===' '&&(!e.target.closest('button')||e.target.dataset.do==='close')){e.preventDefault();processAction('detail-flip')}
+    }
+    return
+  }
+  if(page!=='today')return
+  if(!quiz&&step){e.preventDefault();processAction(step<0?'prev':'nextcard');return}
   if(e.target.closest('button')&&[' ','enter'].includes(key))return
   let action
   if(quiz){
@@ -459,8 +515,8 @@ document.addEventListener('keydown',e=>{
 })
 addEventListener('storage',event=>{
   if(event.key!==storageKey||!event.newValue||revision===event.newValue)return
-  try{state=JSON.parse(event.newValue);revision=event.newValue;indexDeck();practice=null;quiz=null;flipped=hint=false;modal.close();todaySession();render()}catch{}
+  try{state=JSON.parse(event.newValue);revision=event.newValue;indexDeck();practice=null;quiz=null;resetFace();modal.close();todaySession();render()}catch{}
 })
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDate()})
 setInterval(checkDate,30000)
-indexDeck();todaySession();render()
+indexDeck();todaySession();render();watchCloud()

@@ -24,11 +24,11 @@ function candidates(state,ids,today,exclude=[]){
   return [...due.sort((a,b)=>state.cards[a].due.localeCompare(state.cards[b].due)||state.cards[a].grade-state.cards[b].grade),...fresh]
 }
 function session(day,words){return {day,words,queue:[...words],marks:{},retry:[],undo:null}}
-function review(s,db,rating){
-  if(!s.queue.length)return
-  const w=s.queue[0],redo=Object.hasOwn(s.marks,w)
+function review(s,db,rating,w=s.queue[0]){
+  if(!s.queue.includes(w))return
+  const redo=Object.hasOwn(s.marks,w)
   s.undo={w,queue:[...s.queue],retry:[...s.retry],marks:{...s.marks},previous:db?.cards[w]||null}
-  s.queue.shift()
+  s.queue.splice(s.queue.indexOf(w),1)
   if(!redo){
     s.marks[w]=rating
     if(db){

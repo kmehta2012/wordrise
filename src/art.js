@@ -117,7 +117,7 @@ function landscape(canvas,palette,variant){
   const b=narrow?.13:0
   bird(.116,.313+b,W*.016,-.07);bird(.151,.267+b,W*.009,.33)
   bird(.19,.325+b,W*.012,-.22);bird(.075,.238+b,W*.007,-.12)
-  bird(.748,.218,W*.009,-.12);bird(.784,.179,W*.012,.16)
+  bird(.781,.196,W*.009,-.12);bird(.818,.157,W*.012,.16)
   // Grain is blended into the print, never over the text.
   let pix=ctx.getImageData(0,0,W,H),a=pix.data
   for(let i=0;i<a.length;i+=4){

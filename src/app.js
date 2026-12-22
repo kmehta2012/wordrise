@@ -264,7 +264,7 @@ function renderQuiz(){
   main.innerHTML=heading+`<section class="challenge"><div class="kicker">Choose the missing word · ${n+1} / ${list.length}</div>
     <h2>${esc(sentence.slice(0,index))}<span class="blank">${picked?esc(index===0?upper(w):w):'______'}</span>${esc(sentence.slice(index+w.length))}</h2>
     <div class="choices">${choices.map((v,j)=>btn('pick:'+v,`<kbd>${j+1}</kbd>${esc(v)}${picked&&v===w?icon('Check'):picked===v?icon('X'):''}`,picked?(v===w?'g2':picked===v?'g0':''):'',picked?'disabled':'')).join('')}</div>
-    ${picked?`<div class="feedback"><b>${w===picked?'Correct!':'The word is '+esc(w)+'.'}</b> ${esc(upper(i.meaning))}.</div>${btn('next',n===list.length-1?'See results':'Next sentence','primary')}`:'<p class="fine">Choose the best fit. A missed word returns tomorrow during daily study.</p>'}</section>`
+    ${picked?`<div class="feedback"><b>${w===picked?'Correct!':'The word is '+esc(w)+'.'}</b> ${esc(upper(i.meaning))}.</div>${btn('next',n===list.length-1?'See results':'Next sentence','primary')}`:practice?'<p class="fine">Choose the best fit. Practice leaves your daily schedule unchanged.</p>':'<p class="fine">Choose the best fit. Missed words are due again tomorrow.</p>'}</section>`
 }
 function pick(w){
   if(quiz.picked)return

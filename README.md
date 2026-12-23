@@ -12,11 +12,14 @@ Use Settings to adjust the deck size (10 by default), switch the landscape or di
 
 ## How scheduling works
 
-- Reviews come before new words. The day changes at local midnight.
+- The goal counts reviews and new words together. Due reviews come first, oldest due date first. For ties, Again comes before Close, then Got it. Remaining slots go to unseen words in deck order, with custom words first. The day changes at local midnight.
 - Again returns a card after up to three others, once per day, and schedules a review tomorrow. Close reduces the interval to 1–5 days. Got it advances through gaps of 2, 5, 12, 30, 60, 120 and 240 days.
 - The first rating sets the daily color. Every other scheduled review starts with the meaning so you can practice retrieving the word.
 - Misses in the daily sentence challenge are due again tomorrow. Extra practice started in the word bank leaves the daily schedule alone.
-- Use Left and Right to browse without grading, Space to flip a card in either direction, 1–3 to rate it, H to get a hint, N to take a note, B to bookmark, P to hear the word and Z to undo. Pronunciation audio depends on your browser and its available voices.
+
+## Keyboard controls
+
+In the daily deck or group practice, rate either side with ↑ for Got it, ↓ for Again or 1 / 2 / 3 for Again / Close / Got it. Press Z to undo and return to the side you were looking at. Use ← and → to browse without grading and Space to flip. H shows a hint, N opens a note, B bookmarks and P plays pronunciation. Audio depends on the voices available in your browser.
 
 ## Sync across devices
 

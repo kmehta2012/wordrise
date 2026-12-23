@@ -120,14 +120,21 @@ function actionRow(s,w){
    ${btn('notes:'+w,icon('NotebookPen',18)+(state.notes[w]?'My note':'Add note'),state.notes[w]?'lit':'')}
    ${ib('keys','Keyboard','Keyboard shortcuts','kb',21)}</div>`
 }
+const ratingKeys=[['ArrowDown','↓'],null,['ArrowUp','↑']]
+function ratingButton(i,time){
+  const arrow=ratingKeys[i],quick=time===undefined
+  const keys=(quick?'':'<kbd>'+(i+1)+'</kbd>')+(arrow?'<kbd>'+arrow[1]+'</kbd>':'')
+  const label=quick?labels[i]:icon(['X','Minus','Check'][i],18)+labels[i]
+  return btn('grade:'+i,`<span>${label}${keys}</span>${quick?'':'<small>'+time+'</small>'}`,`grade grade${i}`,`aria-keyshortcuts="${i+1}${arrow?' '+arrow[0]:''}"`)
+}
 function grades(w,s){
   const isRetry=Object.hasOwn(s.marks,w)
-  return `<div class="grades">${labels.map((label,i)=>{
+  return `<div class="grades">${labels.map((_,i)=>{
     const days=interval(state.cards[w],i)
     let time=i===0?isRetry?'Tomorrow':'This round':(days===1?'Tomorrow':`In ${days} days`)
     if(isRetry&&i>0)time='Tomorrow'
     if(practice)time=i===0&&!isRetry?'This round':'Practice only'
-    return btn('grade:'+i,`<span>${icon(['X','Minus','Check'][i],18)}${label}<kbd>${i+1}</kbd></span><small>${time}</small>`,'grade grade'+i)
+    return ratingButton(i,time)
   }).join('')}</div>`
 }
 function renderStudy(){
@@ -143,7 +150,9 @@ function renderStudy(){
     <article class="card ${flipped?'reverse':'front'}">
       <canvas class="scene" aria-hidden="true"></canvas>${meta}
       ${!flipped?`<div class="face">${cue||`<div class="wordblock"><h2 class="word">${esc(w)}</h2>${pron}</div>`}</div>
-      ${btn('reveal',(recall?'Reveal word':'Reveal meaning')+' <kbd>Space</kbd>','reveal')}`:`<div class="backcopy"><div class="answerword"><h2>${esc(w)}</h2>${pron}${btn('reveal',icon('RotateCcw',15)+'Flip back','flip-back')}</div>
+      <div class="quick-ratings">${rated?'':ratingButton(0)}
+        ${btn('reveal',(recall?'Reveal word':'Reveal meaning')+' <kbd>Space</kbd>','reveal','aria-keyshortcuts="Space"')}
+        ${rated?'':ratingButton(2)}</div>`:`<div class="backcopy"><div class="answerword"><h2>${esc(w)}</h2>${pron}${btn('reveal',icon('RotateCcw',15)+'Flip back','flip-back')}</div>
       ${definition(i)}
       ${state.notes[w]?btn('notes:'+w,icon('NotebookPen',17)+esc(state.notes[w]),'inline-note'):''}</div>${rated?`<div class="already"><span class="badge g${s.marks[w]}">${labels[s.marks[w]]}</span>${btn('resume',s.queue.length?'Resume review':'View results','primary')}</div>`:grades(w,s)}`}
     </article></div>
@@ -446,8 +455,12 @@ function processAction(action){
     case 'resume':resetFace();renderStudy();break
     case 'hint':if(!flipped&&w){hint=!hint;renderStudy();if(hint) $('.hintbox').scrollIntoView({behavior:'smooth',block:'nearest'})}break
     case 'reveal':if(!w)return;hint=false;flipped=!flipped;renderStudy();break
-    case 'grade':if(!flipped||!w||!canRate(s,w))return;review(s,practice?null:state,+x,w);resetFace();persist();render();if(scrollY>125)scrollTo(0,0);break
-    case 'undo':if(s.undo){cursor=s.undo.w;undoReview(s,practice?null:state);flipped=true;hint=false;persist();render();notify('Last rating undone')}break
+    case 'grade':
+      if(!w||!canRate(s,w)||page!=='today'||quiz||modal.open||!['0','1','2'].includes(x))return
+      review(s,practice?null:state,+x,w)
+      s.undo.flipped=flipped
+      resetFace();persist();render();if(scrollY>125)scrollTo(0,0);break
+    case 'undo':if(s.undo){cursor=s.undo.w;flipped=s.undo.flipped??true;undoReview(s,practice?null:state);hint=false;persist();render();notify('Last rating undone')}break
     case 'extend':resetFace();extend(s,state,ids,5);persist();render();break
     case 'lineup':lineup();break
     case 'challenge':beginQuiz();break
@@ -470,13 +483,13 @@ function processAction(action){
     case 'backup':backup();break
     case 'restore':$('#restore').click();break
     case 'confirmRestore':if(restoreData){state=restoreData;restoreData=null;indexDeck();todaySession();persist();practice=null;flipped=hint=false;go('today');notify('Backup restored')}break
-    case 'keys':openModal('Keyboard shortcuts',[['← / →','Previous / next card'],['Space','Flip card either way'],['1 / 2 / 3','Again / Close / Got it'],['H','Show a hint'],['N','Memory note'],['B','Bookmark'],['P','Play pronunciation'],['Z','Undo last rating'],['Esc','Close window']].map(([k,v])=>`<div class="shortcut"><span>${v}</span><kbd>${k}</kbd></div>`).join(''));break
+    case 'keys':openModal('Keyboard shortcuts',[['← / →','Previous / next card'],['Space','Flip card either way'],['↑ / ↓','Got it / Again on either side'],['1 / 2 / 3','Again / Close / Got it'],['H','Show a hint'],['N','Memory note'],['B','Bookmark'],['P','Play pronunciation'],['Z','Undo last rating'],['Esc','Close window']].map(([k,v])=>`<div class="shortcut"><span>${v}</span><kbd>${k}</kbd></div>`).join(''));break
     case 'history':{
       const m=state.history[x]||{}
       openModal(format(x,{weekday:'long',day:'numeric',month:'long'}),Object.entries(m).map(([v,g])=>btn('detail:'+v,esc(v)+`<span class="badge g${g}">${labels[g]}</span>`,'line')).join('')||'<p>No reviews on this day.</p>');break
     }
     case 'statshelp':openModal('How reviews work',`<div class="guide">
-      <p>Say the meaning aloud or use the word in a sentence. Reveal the card, then rate your recall.</p>
+      <p>Say the meaning aloud or use the word in a sentence. Press Space to check your answer. Rate either side with ↑ for Got it or ↓ for Again. Press Z to undo.</p>
       <p><b>Again</b> brings the card back after up to three other words and schedules it for tomorrow. Your first answer sets the color, even if you get the retry right.</p>
       <p><b>Close</b> shortens the interval to 1–5 days. <b>Got it</b> spaces successful reviews 2, 5, 12, 30, 60, 120 and then 240 days apart.</p>
       <p>At local midnight, due words take priority. Extra reviews roll forward. Change your daily goal in Settings or keep going after finishing a deck.</p>
@@ -490,8 +503,16 @@ document.addEventListener('click',e=>{
   if(e.target.closest('.front,.reverse')&&!modal.open&&!window.getSelection()?.toString())processAction('reveal')
 })
 document.addEventListener('keydown',e=>{
-  if(e.repeat||e.altKey||e.metaKey||e.ctrlKey||e.isComposing||e.target.closest('input,textarea,select,[contenteditable]'))return
-  const key=e.key.toLowerCase(),w=shown(active())
+  if(e.defaultPrevented||e.altKey||e.metaKey||e.ctrlKey||e.isComposing||e.target.closest('input,textarea,select,[contenteditable]'))return
+  const key=e.key.toLowerCase(),s=active(),w=shown(s)
+  if(!modal.open&&page==='today'&&!quiz&&w&&!e.shiftKey&&(key==='arrowup'||key==='arrowdown')){
+    if(canRate(s,w)){
+      e.preventDefault()
+      if(!e.repeat)processAction(key==='arrowup'?'grade:2':'grade:0')
+    }
+    return
+  }
+  if(e.repeat)return
   const step=key==='arrowleft'?-1:key==='arrowright'?1:0
   if(modal.open){
     if(modal.className==='word-detail'){
@@ -509,7 +530,7 @@ document.addEventListener('keydown',e=>{
     if(quiz.picked&&[' ','enter'].includes(key))action='next'
   }else if(w){
     action=({' ':'reveal',enter:'reveal',h:'hint',z:'undo',b:'save:'+w,n:'notes:'+w,p:'say:'+w,'?':'keys'})[key]
-    if(flipped&&/^[123]$/.test(key))action='grade:'+(+key-1)
+    if(/^[123]$/.test(key))action='grade:'+(+key-1)
   }else if(key==='z')action='undo'
   if(action){e.preventDefault();processAction(action)}
 })

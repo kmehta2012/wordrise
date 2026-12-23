@@ -138,7 +138,11 @@ console.log('Passed: repeated misses, last retry undo, daily sentence miss resch
 
 // Navigation never mutates the queue and allows looking at earlier cards.
 run('current=dateKey();state=blank();indexDeck();todaySession();practice=quiz=null;page="today";modal.close();resetFace();render()')
-const keypress=(key,input=false)=>listen.keydown({key,target:{closest:()=>input},preventDefault(){}})
+const keypress=(key,input=false,opts={})=>{
+ let blocked=false
+ listen.keydown({key,target:{closest:()=>input},preventDefault(){blocked=true},...opts})
+ return blocked
+}
 const snapshot=run('JSON.stringify(state)')
 keypress(' ');assert.match(page(),/Flip back/)
 keypress(' ');assert.match(page(),/Reveal meaning/)
@@ -171,6 +175,60 @@ element('#goal').value='15';element('#palette').value='2';element('#recall').che
 listen.submit({target:{id:'prefs'},preventDefault(){}})
 assert.equal(run('state.goal'),15);assert.equal(run('state.theme'),2)
 console.log('Passed: card flipping, keyboard and touch navigation, group boundaries, no accidental ratings, out-of-order undo and settings.')
+
+// Quick ratings must behave like the existing buttons on both faces.
+run('state=blank();indexDeck();todaySession();practice=quiz=null;page="today";modal.close();resetFace();render()')
+assert.match(page(),/aria-keyshortcuts="3 ArrowUp"/)
+assert.match(page(),/aria-keyshortcuts="1 ArrowDown"/)
+for(const arrow of ['ArrowUp','ArrowDown']){
+ assert.equal(keypress(arrow,true),false)
+ for(const modifier of ['altKey','ctrlKey','metaKey','shiftKey','isComposing','defaultPrevented']){
+   assert.equal(keypress(arrow,false,{[modifier]:true}),false)
+ }
+ click('notes:ephemeral');assert.equal(keypress(arrow),false);click('close')
+ click('keys');assert.equal(keypress(arrow),false);click('close')
+}
+assert.equal(run('Object.keys(state.cards).length'),0)
+assert.equal(keypress('ArrowUp'),true)
+assert.equal(run('state.cards.ephemeral.grade'),2)
+assert.equal(run('state.cards.ephemeral.due===shift(current,2)'),true)
+assert.equal(keypress('ArrowUp',false,{repeat:true}),true)
+assert.equal(run('state.cards.abate'),undefined)
+keypress('ArrowLeft');keypress('ArrowDown')
+assert.equal(run('state.cards.ephemeral.grade'),2)
+assert.doesNotMatch(page(),/data-do="grade:/)
+keypress('z');assert.match(page(),/Reveal meaning/)
+assert.equal(run('state.cards.ephemeral'),undefined)
+assert.equal(keypress('ArrowDown'),true)
+assert.equal(run('active().queue[3]'),'ephemeral')
+assert.equal(run('state.cards.ephemeral.due===shift(current,1)'),true)
+keypress(' ');keypress('ArrowUp')
+assert.equal(run('state.cards.abate.grade'),2)
+keypress('z');assert.match(page(),/Flip back/)
+keypress('ArrowDown');assert.equal(run('state.cards.abate.grade'),0)
+assert.equal(run('state.cards.abate.misses'),1)
+keypress('3');keypress('2')
+assert.equal(run('shown(active())'),'ephemeral')
+keypress('ArrowUp')
+assert.equal(run('state.cards.ephemeral.seen'),1)
+assert.equal(run('state.cards.ephemeral.grade'),0)
+assert.equal(run('active().retry.includes("ephemeral")'),false)
+assert.equal(run('Object.values(active().marks).join()'),'0,0,2,1')
+run('while(active().queue.length)review(active(),state,2);render()')
+assert.equal(keypress('ArrowDown'),false)
+click('challenge');assert.equal(keypress('ArrowUp'),false);click('endquiz')
+const dailyState=run('JSON.stringify(state)')
+click('bank');assert.equal(keypress('ArrowDown'),false);click('group:1');click('practice')
+keypress('ArrowUp');keypress(' ');keypress('ArrowDown')
+assert.equal(run('active().marks.ephemeral'),2)
+assert.equal(run('active().marks.abate'),0)
+assert.equal(run('JSON.stringify(state)'),dailyState)
+click('today')
+run('state=blank();indexDeck();state.cards.ephemeral=schedule(null,2,shift(current,-2));todaySession();resetFace();render()')
+assert.match(page(),/Name the adjective/)
+keypress('ArrowUp');assert.equal(run('state.cards.ephemeral.gap'),5)
+keypress('z');assert.match(page(),/Name the adjective/)
+console.log('Passed: up/down on both faces, repeat protection, editable fields, dialogs, quiz, retry, undo, group practice and reverse recall.')
 
 // Two isolated JS runtimes with separate local storage, communicating only
 // through an in-memory implementation of the documented Puter KV API.
